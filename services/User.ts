@@ -65,6 +65,26 @@ class UserService {
         return userModel.findById(id);
     }
 
+    /** Marks the visit that just happened and answers the stored moment. */
+    async markSeen(id: string, at: Date = new Date()) {
+        if (!ObjectId.isValid(id)) {
+            return null;
+        }
+
+        return userModel.findByIdAndUpdate(id, { seenAt: at }, { new: true });
+    }
+
+    /** The moment this reader last opened a list; null when never. */
+    async seenAt(id: string) {
+        if (!ObjectId.isValid(id)) {
+            return null;
+        }
+
+        const user = await userModel.findById(id).select("seenAt").lean();
+
+        return (user?.seenAt as Date | null | undefined) ?? null;
+    }
+
     async countAdmins() {
         return userModel.countDocuments({ role: "admin" });
     }

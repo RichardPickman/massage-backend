@@ -9,10 +9,12 @@ import type { Response } from "express";
 import { getBucketConfig } from "../config";
 
 import { getFormattedBuffer, getRandomName } from "../helpers";
+import { isNewFor, markPage } from "../helpers/novelty";
 import { readPageQuery } from "../helpers/pagination";
 
 import type { RequestWithUser } from "../middleware/Token";
 import LectureResolver from "../services/Lecture";
+import UserResolver from "../services/User";
 
 const { accesskey, secretkey, region, bucketname } = getBucketConfig();
 
@@ -280,13 +282,26 @@ class LectureController {
             (lecture.images ?? []).map((image) => getImageUrl(image)),
         );
 
-        const fields = lecture.toObject ? lecture.toObject() : { ...lecture };
+        const fields = (lecture.toObject ? lecture.toObject() : { ...lecture }) as Record<
+            string,
+            unknown
+        >;
+
+        // A reader who arrives by a direct link should still learn that the lecture
+        // is new; lists carry the flag, and this page did not.
+        const seenAt = req.user ? await UserResolver.seenAt(req.user.id) : null;
 
         // The viewer needs signed URLs; the edit form needs the keys to keep or
         // delete stored objects.
         res.json({
             message: "successful",
-            payload: { ...fields, images, imageKeys: lecture.images ?? [] },
+            payload: {
+                ...fields,
+                images,
+                imageKeys: lecture.images ?? [],
+                isNew: isNewFor(fields?.createdAt as Date | undefined, seenAt),
+                seenAt: seenAt?.toISOString() ?? null,
+            },
         });
 
         return;
@@ -299,8 +314,18 @@ class LectureController {
         const query = readPageQuery(req.query);
 
         const page = await LectureResolver.findPage(query);
+        // The badge is decided here rather than on the client: one rule, one place,
+        // so a second deployment for another group inherits it unchanged.
+        const seenAt = req.user ? await UserResolver.seenAt(req.user.id) : null;
+        const items = markPage(page.items, seenAt);
 
-        res.json({ message: "return lectures", payload: page });
+        // The reader's own mark travels with the list: the client needs it to know
+        // whether this page has anything new at all, and asking again would be a
+        // second query for a value the server already has in hand.
+        res.json({
+            message: "return lectures",
+            payload: { ...page, items, seenAt: seenAt?.toISOString() ?? null },
+        });
 
         return;
     }

@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import { pageRange, type PageQuery } from "../helpers/pagination";
 import quizModel from "../model/schemes/Quiz";
+import { isNewFor } from "../helpers/novelty";
 import Question from "./Question";
 
 class QuizService {
@@ -39,6 +40,17 @@ class QuizService {
     const updateQuiz = quizModel.findOneAndUpdate({ _id: id }, { ...props }, { new: true });
 
     return updateQuiz;
+  }
+
+  /** One quiz with the novelty flag, for the reader opening it directly. */
+  async findForReader(id: string, seenAt: Date | null) {
+    const quiz = await this.find(id);
+
+    if (!quiz) {
+      return undefined;
+    }
+
+    return { ...quiz, isNew: isNewFor(quiz.createdAt, seenAt) };
   }
 
   async find(id: mongoose.Types.ObjectId | string) {
