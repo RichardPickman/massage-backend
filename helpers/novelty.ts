@@ -22,6 +22,27 @@ const toTime = (value: MaybeDate) => {
     return Number.isNaN(time) ? null : time;
 };
 
+/**
+ * Turns a page of mongoose documents into plain objects with `isNew` on each.
+ *
+ * The conversion is the part that is easy to get wrong: adding a field to a
+ * document and serialising it puts mongoose internals on the wire and hides the
+ * real fields, so `toObject()` is not an optimisation but a requirement. The
+ * fallback keeps the helper usable from tests that hand it plain objects.
+ */
+export const markPage = <T extends { createdAt?: MaybeDate; toObject?: () => object }>(
+    items: T[],
+    seenAt: MaybeDate,
+) =>
+    items.map((item) => {
+        const plain = typeof item.toObject === "function" ? item.toObject() : item;
+
+        return {
+            ...(plain as Record<string, unknown>),
+            isNew: isNewFor(item.createdAt, seenAt),
+        };
+    });
+
 export const isNewFor = (createdAt: MaybeDate, seenAt: MaybeDate) => {
     const created = toTime(createdAt);
     const seen = toTime(seenAt);

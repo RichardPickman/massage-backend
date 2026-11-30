@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { isNewFor } from "./novelty";
+import { isNewFor, markPage } from "./novelty";
 
 const now = new Date("2026-11-30T12:00:00Z");
 const earlier = new Date("2026-11-29T12:00:00Z");
@@ -41,4 +41,24 @@ test("accepts the strings an API round trip produces", () => {
 test("an unparseable date is not a date", () => {
     assert.equal(isNewFor("not a date", now), false);
     assert.equal(isNewFor(now, "not a date"), false);
+});
+
+test("markPage turns documents into plain objects with the flag", () => {
+    // A mongoose document hides its fields behind toObject(); spreading it directly
+    // puts internals on the wire and the client renders nothing.
+    const document = {
+        createdAt: later,
+        toObject: () => ({ _id: "x", title: "Test" }),
+    };
+
+    const [row] = markPage([document], now);
+
+    assert.deepEqual(row, { _id: "x", title: "Test", isNew: true });
+    assert.equal("toObject" in (row as object), false);
+});
+
+test("markPage keeps working when it is handed a plain object", () => {
+    const [row] = markPage([{ createdAt: later, title: "Test" }], now);
+
+    assert.deepEqual(row, { createdAt: later, title: "Test", isNew: true });
 });
