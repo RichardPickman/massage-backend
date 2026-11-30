@@ -9,10 +9,12 @@ import type { Response } from "express";
 import { getBucketConfig } from "../config";
 
 import { getFormattedBuffer, getRandomName } from "../helpers";
+import { isNewFor } from "../helpers/novelty";
 import { readPageQuery } from "../helpers/pagination";
 
 import type { RequestWithUser } from "../middleware/Token";
 import LectureResolver from "../services/Lecture";
+import UserResolver from "../services/User";
 
 const { accesskey, secretkey, region, bucketname } = getBucketConfig();
 
@@ -299,8 +301,15 @@ class LectureController {
         const query = readPageQuery(req.query);
 
         const page = await LectureResolver.findPage(query);
+        // The badge is decided here rather than on the client: one rule, one place,
+        // so a second deployment for another group inherits it unchanged.
+        const seenAt = req.user ? await UserResolver.seenAt(req.user.id) : null;
+        const items = page.items.map((item) => ({
+            ...(item.toObject?.() ?? item),
+            isNew: isNewFor(item.createdAt, seenAt),
+        }));
 
-        res.json({ message: "return lectures", payload: page });
+        res.json({ message: "return lectures", payload: { ...page, items } });
 
         return;
     }

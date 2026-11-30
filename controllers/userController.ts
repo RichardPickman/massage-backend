@@ -208,6 +208,26 @@ class UserController {
         return res.json({ token });
     }
 
+    // Called after a list of lectures or quizzes has been rendered, never on
+    // load: a reader who opens the app and leaves must not lose the badge for
+    // something they never saw.
+    async seen(req: RequestWithUser, res: Response) {
+        if (!req.user) {
+            return res.status(401).json({
+                message: "Not authorised",
+                code: "auth.notAuthorised",
+            });
+        }
+
+        const updated = await UserResolver.markSeen(req.user.id);
+        const seenAt = (updated?.seenAt as Date | undefined) ?? new Date();
+
+        return res.json({
+            message: "Visit recorded",
+            payload: { seenAt: seenAt.toISOString() },
+        });
+    }
+
     // Tokens are not revocable, so signing out is the client dropping its copy. The
     // endpoint exists because the client has always called it: without the route the
     // request answered 404, and a client that only clears its token after a successful

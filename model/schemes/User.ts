@@ -9,6 +9,10 @@ const userSchema = new mongoose.Schema({
     email: String,
     role: String,
     password: String,
+    // When this person last opened a list of lectures or quizzes. The novelty badge
+    // compares content dates against it; absent means "never", which marks nothing
+    // as new rather than everything.
+    seenAt: Date,
 })
 
 const userModel = mongoose.model('users', userSchema);

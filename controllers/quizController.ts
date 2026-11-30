@@ -3,6 +3,7 @@ import { replaceNameToLink } from "./helpers";
 
 import ApiError from "../Error";
 import { buildAttemptAnswers } from "../helpers/attempt";
+import { isNewFor } from "../helpers/novelty";
 import { readPageQuery } from "../helpers/pagination";
 import { shuffle } from "../helpers/shuffle";
 import {
@@ -18,6 +19,7 @@ import {
 } from "../helpers/threshold";
 import type { RequestWithUser } from "../middleware/Token";
 import AttemptResolver from "../services/Attempt";
+import UserResolver from "../services/User";
 import QuizResolver from "../services/Quiz";
 
 // Mongoose hands back ObjectIds and lean documents, so the fields this
@@ -248,8 +250,15 @@ class QuizController {
         const query = readPageQuery(req.query);
 
         const page = await QuizResolver.findPage(query);
+        const seenAt = req.user ? await UserResolver.seenAt(req.user.id) : null;
+        const items = page.items.map((item) => ({
+            ...item.toObject(),
+            // An undated quiz - everything created before timestamps existed - is
+            // never new; see helpers/novelty.ts.
+            isNew: isNewFor(item.createdAt, seenAt),
+        }));
 
-        res.json({ message: "return quizes", payload: page });
+        res.json({ message: "return quizes", payload: { ...page, items } });
     }
 
     // Scores the submission against the stored questions. The client is never

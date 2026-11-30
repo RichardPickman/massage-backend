@@ -156,3 +156,20 @@ test("deletes one account and leaves the rest", async () => {
     assert.equal(result.deletedCount, 1);
     assert.equal(await User.countAdmins(), 0);
 });
+
+test("records the moment of the visit and reads it back", async () => {
+    const created = await User.create({ user: "Ania", email: "ania@students.local", role: "user" });
+    const id = String(created?._id);
+
+    assert.equal(await User.seenAt(id), null);
+
+    const at = new Date("2026-11-30T10:00:00Z");
+    await User.markSeen(id, at);
+
+    assert.equal((await User.seenAt(id))?.toISOString(), at.toISOString());
+});
+
+test("refuses a visit mark for an id that is not an ObjectId", async () => {
+    assert.equal(await User.markSeen("nonsense"), null);
+    assert.equal(await User.seenAt("nonsense"), null);
+});
