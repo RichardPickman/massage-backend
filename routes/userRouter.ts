@@ -32,6 +32,10 @@ router.get("/auth", JwtMiddleware, user.check);
 // end the session instead of retrying forever.
 router.post("/logout", user.logout);
 
+// The reader's own mark, so it needs the session: recording somebody else's visit
+// would hide novelties from them.
+router.post("/seen", JwtMiddleware, user.seen);
+
 router.delete("/remove/:id", JwtMiddleware, user.remove);
 
 export default router;

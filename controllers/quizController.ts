@@ -3,6 +3,7 @@ import { replaceNameToLink } from "./helpers";
 
 import ApiError from "../Error";
 import { buildAttemptAnswers } from "../helpers/attempt";
+import { markPage } from "../helpers/novelty";
 import { readPageQuery } from "../helpers/pagination";
 import { shuffle } from "../helpers/shuffle";
 import {
@@ -18,6 +19,7 @@ import {
 } from "../helpers/threshold";
 import type { RequestWithUser } from "../middleware/Token";
 import AttemptResolver from "../services/Attempt";
+import UserResolver from "../services/User";
 import QuizResolver from "../services/Quiz";
 
 // Mongoose hands back ObjectIds and lean documents, so the fields this
@@ -189,7 +191,13 @@ class QuizController {
     async get(req: RequestWithUser, res: Response) {
         const id = req.params.id;
 
-        const quiz = (await QuizResolver.find(id)) as QuizDocument | undefined;
+        // A reader who opens a test from a direct link should still learn that it is
+        // new; the play view does not otherwise carry the flag the lists have.
+        const seenAt = req.user ? await UserResolver.seenAt(req.user.id) : null;
+        const quiz = (await QuizResolver.findForReader(
+            id,
+            seenAt,
+        )) as QuizDocument | undefined;
 
         if (!quiz) {
             return res.status(404).json({
@@ -208,7 +216,11 @@ class QuizController {
         // Scoring is untouched: answers are submitted against question ids.
         res.json({
             message: "return item",
-            payload: { ...quiz, questions: shuffle(questionsWithUrls) },
+            payload: {
+                ...quiz,
+                questions: shuffle(questionsWithUrls),
+                seenAt: seenAt?.toISOString() ?? null,
+            },
         });
     }
 
@@ -248,8 +260,15 @@ class QuizController {
         const query = readPageQuery(req.query);
 
         const page = await QuizResolver.findPage(query);
+        // An undated quiz - everything created before timestamps existed - is never
+        // new; the rule lives in helpers/novelty.ts.
+        const seenAt = req.user ? await UserResolver.seenAt(req.user.id) : null;
+        const items = markPage(page.items, seenAt);
 
-        res.json({ message: "return quizes", payload: page });
+        res.json({
+            message: "return quizes",
+            payload: { ...page, items, seenAt: seenAt?.toISOString() ?? null },
+        });
     }
 
     // Scores the submission against the stored questions. The client is never

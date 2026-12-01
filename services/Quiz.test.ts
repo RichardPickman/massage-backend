@@ -101,6 +101,31 @@ test("updates a quiz in place and returns the new state", async () => {
     assert.equal(updated?.threshold, 75);
 });
 
+test("stamps a new quiz with its creation time", async () => {
+    const created = await Quiz.create({ questions: [], title: "Nowy" });
+
+    // The client compares this with the moment the reader last opened the list.
+    assert.ok(created?.createdAt instanceof Date);
+});
+
+test("leaves a quiz created before this field without a date", async () => {
+    // Written through the driver, so the timestamps plugin never runs — that is
+    // what the 27 quizzes in production look like, and the absence has to survive
+    // the round trip: an undated quiz is never "new", and a fake date from `_id`
+    // would light up the whole archive.
+    await quizModel.collection.insertOne({ title: "Stary" } as never);
+
+    const page = await Quiz.findPage({ page: 1, limit: 10 });
+    const legacy = page.items.find((item) => item.title === "Stary");
+
+    assert.ok(legacy);
+    // The wire format is what the client reads: an undefined path must not appear
+    // as a key at all, or `new Date(undefined)` on the client becomes "Invalid Date".
+    const wire = JSON.parse(JSON.stringify(legacy)) as Record<string, unknown>;
+
+    assert.equal("createdAt" in wire, false);
+});
+
 test("deletes one quiz only", async () => {
     const doomed = await Quiz.create({ questions: [], title: "Do usunięcia" });
     await Quiz.create({ questions: [], title: "Zostaje" });
