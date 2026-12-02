@@ -8,7 +8,11 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import type { Response } from "express";
 import { getBucketConfig } from "../config";
 
-import { getFormattedBuffer, getRandomName } from "../helpers";
+import {
+    getFormattedBuffer,
+    getRandomName,
+    IMAGE_CONTENT_TYPE,
+} from "../helpers";
 import { isNewFor, markPage } from "../helpers/novelty";
 import { readPageQuery } from "../helpers/pagination";
 
@@ -93,7 +97,9 @@ const uploadImage = async (file: Express.Multer.File) => {
             Bucket: bucketname,
             Key: imageName,
             Body: buffer,
-            ContentType: file.mimetype,
+            // The bytes are re-encoded, so the uploaded mimetype would lie: a PNG
+            // from a phone arrived with `image/png` over WebP content.
+            ContentType: IMAGE_CONTENT_TYPE,
         }),
     );
 
@@ -111,6 +117,13 @@ const removeImage = async (key: string) => {
     }
 };
 
+// Multer caps a single file; this caps the batch, so a 130-slide upload gets a
+// sentence instead of a half-finished record.
+const BATCH_LIMIT_BYTES = 200 * 1024 * 1024;
+
+const batchTooLarge = (files: Express.Multer.File[]) =>
+    files.reduce((total, file) => total + (file.size || 0), 0) > BATCH_LIMIT_BYTES;
+
 class LectureController {
     async create(req: RequestWithUser & { files: unknown }, res: Response) {
         const { topic } = req.body;
@@ -127,6 +140,13 @@ class LectureController {
             return res.status(401).json({
                 message: "Not authorised",
                 code: "auth.notAuthorised",
+            });
+        }
+
+        if (batchTooLarge(files)) {
+            return res.status(413).json({
+                message: "Batch is larger than 200 MB",
+                code: "common.batchTooLarge",
             });
         }
 
@@ -185,6 +205,14 @@ class LectureController {
         }
 
         const files = Array.isArray(req.files) ? req.files : [];
+
+        if (batchTooLarge(files)) {
+            return res.status(413).json({
+                message: "Batch is larger than 200 MB",
+                code: "common.batchTooLarge",
+            });
+        }
+
         const keepImages = parseKeepImages(req.body.keepImages);
         const existingImages = existing.images ?? [];
 
