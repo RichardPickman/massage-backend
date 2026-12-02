@@ -7,7 +7,11 @@ import {
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
-import { getFormattedBuffer, getRandomName } from "../helpers";
+import {
+    getFormattedBuffer,
+    getRandomName,
+    IMAGE_CONTENT_TYPE,
+} from "../helpers";
 
 import ImageResolver from "../services/Images";
 
@@ -34,7 +38,7 @@ class ImagesController {
           Bucket: bucketname,
           Key: imageName,
           Body: buffer,
-          ContentType: file.mimetype,
+          ContentType: IMAGE_CONTENT_TYPE,
         };
 
         const command = new PutObjectCommand(params);
