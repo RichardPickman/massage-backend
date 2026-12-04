@@ -4,6 +4,8 @@ import AttemptResolver from "../services/Attempt";
 
 interface AttemptLike {
     percent?: number | null;
+    // Stored on the attempt together with the threshold it was scored against.
+    passed?: boolean | null;
     // Mongoose may hand back a populated ObjectId, an unpopulated one, or a
     // lean subdocument, so it is narrowed where the grouping happens.
     quiz?: unknown;
@@ -78,6 +80,11 @@ class StatsController {
             history: group.attempts.map((attempt) => ({
                 percent: Number(attempt.percent ?? 0),
                 createdAt: attempt.createdAt,
+                // The verdict is taken from the attempt, where the threshold at
+                // the moment of submitting is stored. Comparing against the
+                // quiz's current threshold would repaint old attempts whenever
+                // the author raises it.
+                passed: attempt.passed ?? null,
             })),
         }));
 
@@ -111,6 +118,7 @@ class StatsController {
                 history: attempts.map((attempt) => ({
                     percent: Number(attempt.percent ?? 0),
                     createdAt: attempt.createdAt,
+                    passed: attempt.passed ?? null,
                 })),
             },
         });
